@@ -1,6 +1,6 @@
 # ADMET Reliability Study — when can you trust the model?
 
-> Status: 🚧 in progress — Pillar 1 (baseline) underway
+> Status: 🚧 in progress — Pillars 1–3 done (baseline, split matters, applicability domain)
 
 A critical assessment of ADMET prediction reliability on the Therapeutics
 Data Commons benchmark. This project isn't chasing the best metric — it
@@ -15,8 +15,9 @@ prediction.
 
 ## Key findings (TL;DR)
 
-Pillars 1–2 (baseline and "split matters"), two TDC endpoints (Caco2_Wang,
-Lipophilicity_AstraZeneca), Random Forest and XGBoost, 4 seeds:
+Pillars 1–3 (baseline, "split matters", applicability domain), two TDC
+endpoints (Caco2_Wang, Lipophilicity_AstraZeneca), Random Forest and
+XGBoost, 4 seeds:
 
 - **The stricter the split, the worse the result: random > scaffold >
   similarity.** The ordering holds in every seed and is supported by the
@@ -32,8 +33,14 @@ Lipophilicity_AstraZeneca), Random Forest and XGBoost, 4 seeds:
 - **Scaffold split also overstates performance**: 52–66% of its test set
   has a close analog in training (Tanimoto > 0.4) and is predicted
   noticeably better than the rest.
+- **Similarity to the training set predicts prediction error**, in 10 of
+  12 (endpoint × split × model) checks, independent of the model. The 2
+  exceptions (Caco2, similarity split) are explained by that split
+  mechanically truncating the similarity range, not by the effect
+  vanishing — see Pillar 3 below.
 
-_(Pillar 3 — applicability domain — still to come.)_
+_(Pillar 4+ — interpretability, uncertainty calibration, GNN vs baseline —
+still to come.)_
 
 ## Results: effect of split and model (Caco2_Wang)
 
@@ -198,6 +205,106 @@ first run of `diagnostics.py`/`bootstrap.py` trains the models from
 scratch (tens of minutes); predictions are then cached in
 `cache/predictions/`.
 
+## Pillar 3: Applicability domain
+
+**Question:** does a molecule's similarity to the training set predict
+whether the model gets it right — as a single, split-agnostic per-molecule
+number, usable to flag "don't trust this prediction"?
+
+**Method** (`scripts/applicability_analysis.py`, `src/admet_reliability/applicability.py`):
+for every test molecule, the max Tanimoto similarity to *its own split's*
+training set (train differs by split and seed), correlated (Spearman, with
+a bootstrap CI) against the model's absolute error on that molecule. No
+retraining — reuses the predictions cached in Pillar 1–2. Pooled across the
+4 seeds per (endpoint, split, model); pooling means a molecule that lands
+in the test set under more than one seed is counted more than once (see
+caveats).
+
+| Endpoint | Split | RF ρ(similarity, \|error\|) [95% CI] | XGBoost ρ [95% CI] | Significant? |
+|---|---|---|---|---|
+| Caco2 | random | −0.236 [−0.297, −0.169] | −0.237 [−0.301, −0.166] | ✅ both |
+| Caco2 | scaffold | −0.231 [−0.302, −0.159] | −0.197 [−0.271, −0.122] | ✅ both |
+| Caco2 | similarity | −0.035 [−0.143, +0.064] | −0.067 [−0.171, +0.032] | ❌ both |
+| Lipophilicity | random | −0.326 [−0.357, −0.296] | −0.324 [−0.357, −0.291] | ✅ both |
+| Lipophilicity | scaffold | −0.249 [−0.280, −0.217] | −0.248 [−0.279, −0.216] | ✅ both |
+| Lipophilicity | similarity | −0.155 [−0.210, −0.100] | −0.155 [−0.210, −0.098] | ✅ both |
+
+Negative ρ is the expected direction: more similar to train → lower error.
+
+**Coverage–risk** (two illustrative cases, RF; full 9-threshold tables for
+all 12 combinations are printed by the script, not reproduced here):
+
+| Threshold | Caco2 scaffold: coverage | MAE | Lipophilicity random: coverage | MAE |
+|---|---|---|---|---|
+| 0.0 (whole test) | 100% | 0.395 | 100% | 0.608 |
+| 0.4 | 52% | 0.347 | 82% | 0.540 |
+| 0.6 | 32% | 0.277 | 62% | 0.479 |
+| 0.8 | 13% | 0.237 | 24% | 0.409 |
+
+**Findings**
+
+- **The core hypothesis holds in 10 of 12 checks**, consistently for both
+  models — RF and XGBoost give near-identical ρ in every cell, same as in
+  Pillar 2.
+- **The 2 exceptions are a range-restriction artifact, not a vanishing
+  effect.** `similarity_threshold_split` keeps only test molecules with
+  similarity ≤0.4 to train, by construction — so within that split, the
+  similarity axis is truncated to ~[0.15, 0.40] instead of the full
+  [0.15, 1.0] range in random/scaffold. Truncating the range of a variable
+  mechanically shrinks its correlation with anything, even if the
+  underlying relationship is unchanged. Lipophilicity's similarity split
+  has enough pooled points (1147) to still detect the weaker
+  within-band effect (ρ=−0.155, significant); Caco2's (352) doesn't — a
+  power difference, not a qualitative one.
+- **Coverage–risk trades off cleanly outside the similarity split.**
+  Keeping only the most-similar 13–24% of predictions cuts MAE by
+  ~33–40% in the two cases shown above; the same monotonic pattern holds
+  in all 4 random/scaffold combinations. For similarity split, thresholds
+  ≥0.4 give 0% coverage by construction (the split already removed
+  everything above 0.4), so the curve is truncated and less informative
+  there.
+- **Independent cross-check against Pillar 2's diagnostics.** For
+  Caco2/scaffold at threshold 0.4: coverage 51.6%, MAE 0.347 (RF) — matches
+  `diagnostics.py`'s "removed by similarity filter" group (94/182 = 51.6%,
+  MAE 0.346) to the third decimal. Same match for Lipophilicity/scaffold
+  (coverage 65.9% vs "≈66% has a close analog" from the Lipophilicity
+  section above, MAE 0.648 vs 0.647). Two independently-coded analyses
+  (a binary kept/removed split vs. a continuous threshold sweep) agree
+  almost exactly, which is a meaningful correctness check on both.
+
+**Caveats**
+
+- **Pooling seeds isn't a clean independent sample.** A molecule that ends
+  up in the test set under more than one seed is counted once per seed it
+  appears in (same issue as the seed-overlap caveat in Pillar 2); the
+  bootstrap CIs above are a lower-bound uncertainty estimate for that
+  reason, same spirit as `bootstrap.py`.
+- **The similarity threshold of 0.4** ties this analysis back to Pillar
+  2's `similarity_threshold_split` for comparability, but is itself
+  arbitrary; the coverage–risk curve is reported across a grid of
+  thresholds (0.0–0.8) rather than a single cutoff for exactly this
+  reason.
+- **Correlation, not calibration.** This shows similarity is *associated*
+  with error, not that it gives a calibrated confidence number (e.g. "0.9
+  similarity → ±X error at 95% confidence"). That's closer to Pillar 5
+  (uncertainty calibration, still planned).
+- **Same scope as Pillars 1–2:** two regression endpoints, two tree-based
+  models, Morgan fingerprints, default hyperparameters.
+
+**How to reproduce:**
+
+```bash
+python scripts/applicability_analysis.py                                            # Caco2_Wang, scaffold
+python scripts/applicability_analysis.py --split random
+python scripts/applicability_analysis.py --split similarity
+python scripts/applicability_analysis.py --endpoint Lipophilicity_AstraZeneca --split scaffold
+python scripts/applicability_analysis.py --endpoint Lipophilicity_AstraZeneca --split random
+python scripts/applicability_analysis.py --endpoint Lipophilicity_AstraZeneca --split similarity
+```
+
+Fast if `cache/predictions/` is already populated from Pillar 1–2 (seconds);
+otherwise trains from scratch first, same cost as `bootstrap.py`.
+
 ## What this project shows
 
 1. **Split matters** — how the way you split data changes the result (data leakage)
@@ -220,7 +327,8 @@ pytest tests/
 src/admet_reliability/   -- package source code
 notebooks/                -- step-by-step exploration
 scripts/                   -- runs (run_caco2_baseline.py) and result analyses
-                              (aggregate.py, diagnostics.py, bootstrap.py)
+                              (aggregate.py, diagnostics.py, bootstrap.py,
+                              applicability_analysis.py)
 tests/                     -- unit tests
 results/                   -- run results (JSON)
 results/figures/           -- charts for the README
