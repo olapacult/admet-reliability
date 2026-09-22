@@ -1,0 +1,25 @@
+# Core dependencies (excludes PyTDC -- see INSTALL.md for why it's separate)
+numpy>=2.0
+pandas>=2.0,<4.0
+rdkit>=2025.0
+scikit-learn>=1.9
+xgboost>=3.0
+matplotlib>=3.11
+seaborn>=0.13
+pytest>=9.0
+jupyter>=1.1
+
+# PyTDC dependencies (installed separately, see INSTALL.md)
+# PyTDC==0.4.17 forces old, rigid versions (numpy<2, pandas<3, rdkit<2024.3.1)
+# that have no prebuilt wheels for newer Python versions. So we install
+# PyTDC with --no-deps and add its actual dependencies by hand, in newer,
+# compatible versions.
+PyTDC==0.4.17
+setuptools<81          # PyTDC needs pkg_resources, removed in setuptools>=81
+biopython
+huggingface_hub
+openpyxl
+fuzzywuzzy
+python-Levenshtein
+dataclasses-json
+mygene

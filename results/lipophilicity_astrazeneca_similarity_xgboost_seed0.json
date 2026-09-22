@@ -1,0 +1,23 @@
+{
+  "endpoint": "Lipophilicity_AstraZeneca",
+  "split": "similarity",
+  "representation": "morgan_fingerprint",
+  "model": "xgboost",
+  "seed": 0,
+  "test_size": 0.2,
+  "n_total": 4200,
+  "n_dropped_invalid": 0,
+  "n_train": 3360,
+  "n_test": 297,
+  "n_scaffolds_train": 1603,
+  "n_scaffolds_test": 297,
+  "similarity_threshold": 0.4,
+  "n_test_removed_by_similarity": 543,
+  "n_scaffolds_shared": 0,
+  "metrics": {
+    "mae": 0.9306691482562811,
+    "spearman": 0.5047770508929683
+  },
+  "baseline_mean_predictor_mae": 1.0663980880230879,
+  "timestamp_utc": "2026-09-21T17:59:39+00:00"
+}

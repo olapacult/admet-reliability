@@ -1,0 +1,23 @@
+{
+  "endpoint": "Caco2_Wang",
+  "split": "random",
+  "representation": "morgan_fingerprint",
+  "model": "xgboost",
+  "seed": 0,
+  "test_size": 0.2,
+  "n_total": 910,
+  "n_dropped_invalid": 0,
+  "n_train": 728,
+  "n_test": 182,
+  "n_scaffolds_train": 420,
+  "n_scaffolds_test": 130,
+  "similarity_threshold": null,
+  "n_test_removed_by_similarity": 0,
+  "n_scaffolds_shared": 62,
+  "metrics": {
+    "mae": 0.34503313849322975,
+    "spearman": 0.7792998183903047
+  },
+  "baseline_mean_predictor_mae": 0.6073867939817051,
+  "timestamp_utc": "2026-09-20T18:50:18+00:00"
+}

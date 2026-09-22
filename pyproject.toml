@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "admet-reliability"
+version = "0.1.0"
+description = "When can you trust an ADMET model? A study of the reliability of molecular property predictions."
+requires-python = ">=3.10"
+# Note: PyTDC is deliberately NOT listed here as a dependency.
+# It has rigid, outdated version requirements (numpy<2, pandas<3, rdkit<2024.3.1)
+# that break installation on newer Python/pip versions.
+# PyTDC install instructions: see INSTALL.md in the repo root.
+dependencies = [
+    "rdkit>=2025.0",
+    "scikit-learn>=1.9",
+    "xgboost>=3.0",
+    "pandas>=2.0,<4.0",
+    "numpy>=2.0",
+    "matplotlib>=3.11",
+    "seaborn>=0.13",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
